@@ -3,7 +3,7 @@
 Scope: remove the stock LibreChat artifact system (React/HTML/SVG/Mermaid/code
 Sandpack previews), keep the endowGPT document editor and native generated-file
 cards, and reduce the visible UI to a calm chat surface. No changes to
-`rag-api-main/`, `searxng/`, `pagesift/`, `docker-compose.yml`, or the
+`rag-api-main/`, `rustxng/`, `pagesift/`, `docker-compose.yml`, or the
 superadmin portal.
 
 ## REMOVE

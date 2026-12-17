@@ -31,7 +31,7 @@ services, ports, secrets, backups, scraper switching — is unchanged; see
 | `rag_api` | `endowgpt-rag` | none |
 | `vectordb` (pgvector) | `endowgpt-vectordb` | none |
 | `ollama` | `endowgpt-ollama` | none |
-| `searxng` | `endowgpt-searxng` | none |
+| `rustxng` | `endowgpt-rustxng` | none |
 | `scraper` (PageSift default) | `endowgpt-scraper` | none |
 
 Only the reverse proxy is public. `docker-compose.vps.yml` overrides the base
@@ -447,7 +447,7 @@ VPS=1 ./scripts/healthcheck.sh
 node scripts/smoke.mjs --base=https://endowhub.io    # requires Node 20+ on the host
 ```
 
-`VPS=1 ./scripts/healthcheck.sh` fails if SearXNG, the active scraper, the app
+`VPS=1 ./scripts/healthcheck.sh` fails if RustXNG, the active scraper, the app
 health endpoint, or the loopback-only port rule is wrong.
 
 ---
@@ -457,7 +457,7 @@ health endpoint, or the loopback-only port rule is wrong.
 1. Open `https://endowhub.io` and register the first account — it is created
    with the `ADMIN` role.
 2. Confirm three things: one chat reply (proves `OPENCODE_API_KEY`), one file
-   upload (proves RAG + pgvector + Ollama), one web search (proves SearXNG +
+   upload (proves RAG + pgvector + Ollama), one web search (proves RustXNG +
    scraper).
 3. Close registration:
 
@@ -477,7 +477,7 @@ dc up -d --force-recreate api
 cd /var/www/endowhub.io
 dc ps
 dc logs -f api
-dc logs -f rag_api searxng scraper-pagesift
+dc logs -f rag_api rustxng scraper-pagesift
 docker stats --no-stream
 ```
 
@@ -616,9 +616,9 @@ The server only ever pulls; the deploy key stays read-only.
 
 ### Licensing
 
-LibreChat is MIT. SearXNG, PageSift, CRW, Firecrawl, and LightPanda are
+LibreChat is MIT. RustXNG, PageSift, CRW, Firecrawl, and LightPanda are
 AGPL-3.0; Obscura is Apache-2.0. This deployment runs those images unmodified
 and unreachable from the internet (no published ports). Publishing this
-repository is compatible with AGPL §13 — keep `LICENSES.md` in place. If you
+repository is compatible with AGPL §13 - keep `LICENSES.md` in place. If you
 modify an AGPL service and expose it to third parties, you must offer its
 corresponding source.

@@ -2,7 +2,7 @@
 
 This is the single deployment guide for the whole repository: the endowGPT app
 (LibreChat), MongoDB, Meilisearch, the RAG API, pgvector, Ollama, and the
-self-hosted web-search stack (SearXNG + a Firecrawl-compatible scraper).
+self-hosted web-search stack (RustXNG + a Firecrawl-compatible scraper).
 
 It covers two targets:
 
@@ -33,7 +33,7 @@ It covers two targets:
 | `rag_api` | `endowgpt-rag` | file parsing, chunking, retrieval | none |
 | `vectordb` | `endowgpt-vectordb` | pgvector Postgres for embeddings | none |
 | `ollama` | `endowgpt-ollama` | local embeddings (`nomic-embed-text`) | none |
-| `searxng` | `endowgpt-searxng` | web-search discovery | none |
+| `rustxng` | `endowgpt-rustxng` | web-search discovery | none |
 | `scraper-pagesift` (default) or `scraper-crw` | `endowgpt-scraper` | page content for web search | none |
 | `lightpanda` (optional profile) | `endowgpt-lightpanda` | JS rendering sidecar | none |
 
@@ -45,9 +45,9 @@ over the internal `websearch` network and never publish a host port.
 | File | Role | Use when |
 |---|---|---|
 | `docker-compose.yml` | Base stack (app, Mongo, Meili, RAG, pgvector, Ollama) | Always |
-| `docker-compose.websearch.yml` | SearXNG + scraper + app search env, `websearch` network | Always for this repo — `librechat.yaml` requires the search variables |
+| `docker-compose.websearch.yml` | RustXNG + scraper + app search env, `websearch` network | Always for this repo - `librechat.yaml` requires the search variables |
 | `docker-compose.vps.yml` | Binds the app to `127.0.0.1` | VPS only |
-| `docker-compose.dev.yml` | Publishes SearXNG/scraper on loopback for debugging | Optional, local only |
+| `docker-compose.dev.yml` | Publishes RustXNG/scraper on loopback for debugging | Optional, local only |
 
 The supported start command always includes the web-search overlay:
 
@@ -95,7 +95,7 @@ All state is in named volumes prefixed with `endowgpt_`:
     KVM 2 (8 GB) works with the 4 GB swap configured below, but image builds are slow.
 
 Ports used on the host: **3080** (app). The VPS adds **80/443** for the TLS proxy.
-Optional local debugging adds loopback-only **8080** (SearXNG) and **3002/3003** (scrapers).
+Optional local debugging adds loopback-only **8080** (RustXNG) and **3002/3003** (scrapers).
 
 ---
 
@@ -126,7 +126,7 @@ Generate the secrets once and paste them into `.env`:
 **Linux / macOS / Git Bash**
 
 ```sh
-# JWT, refresh, session, Meilisearch, Postgres, SearXNG
+# JWT, refresh, session, Meilisearch, Postgres, RustXNG
 for i in 1 2 3 4 5 6; do openssl rand -hex 32; done
 
 # AES key and IV used for provider credentials (exact lengths)
@@ -212,12 +212,12 @@ docker compose -f docker-compose.yml -f docker-compose.websearch.yml up -d --bui
 The first run builds the app and RAG images and pulls `nomic-embed-text`
 (~275 MB). Expect 10–30 minutes locally; later starts are seconds.
 
-Optional local debugging ports (SearXNG and scraper reachable from the host):
+Optional local debugging ports (RustXNG and scraper reachable from the host):
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.websearch.yml \
   -f docker-compose.dev.yml up -d
-# http://127.0.0.1:8080  (SearXNG UI)
+# http://127.0.0.1:8080  (RustXNG UI)
 # http://127.0.0.1:3002  (active scraper)
 ```
 
@@ -282,7 +282,7 @@ docker compose -f docker-compose.yml -f docker-compose.websearch.yml up -d --bui
 | `port is already allocated` on 3080 | Stop the other process (`netstat -ano | findstr :3080` on Windows) or change `PORT` in `.env`. |
 | App container restarts | `docker compose ... logs api`; usually Mongo not healthy or a missing `.env` secret. |
 | Chat returns 401 / "model unavailable" | `OPENCODE_API_KEY` missing or invalid. Restart `api` after editing `.env`. |
-| Web search returns nothing | Scraper/SearXNG keys differ, or the websearch overlay was not used. Run `./scripts/healthcheck.sh`. |
+| Web search returns nothing | Scraper keys differ, RustXNG is unhealthy, or the websearch overlay was not used. Run `./scripts/healthcheck.sh`. |
 | RAG answers lack sources | Ollama model not pulled yet; wait for `ollama-init` to complete and check `rag_api` health. |
 | File uploads fail on Windows | Docker Desktop file sharing / disk pressure; check `docker system df`. |
 
@@ -443,7 +443,7 @@ Rules:
 - `DOMAIN_CLIENT` and `DOMAIN_SERVER` must be the exact public origin, with
   `https://` and **no trailing slash**. Cookies and CORS depend on it.
 - Do not change the internal hostnames (`mongodb`, `meilisearch`, `rag_api`,
-  `searxng`, `scraper`); they are Docker DNS names.
+  `rustxng`, `scraper`); they are Docker DNS names.
 - Keep `.env` at mode `600` and include it in your off-host backups.
 - The first registered account becomes admin. Close registration after
   onboarding if the instance is invite-only.
@@ -535,7 +535,7 @@ VPS=1 ./scripts/healthcheck.sh
 node scripts/smoke.mjs --base=https://chat.example.com
 ```
 
-`VPS=1 ./scripts/healthcheck.sh` fails if SearXNG, the active scraper, the app
+`VPS=1 ./scripts/healthcheck.sh` fails if RustXNG, the active scraper, the app
 health endpoint, or the loopback-only port rule is wrong.
 
 Expected first-run work: `ollama-init` pulls the embedding model, then `rag_api`
@@ -551,7 +551,7 @@ becomes healthy; the app starts after Mongo, Meili, and RAG are healthy.
 COMPOSE=(-f docker-compose.yml -f docker-compose.websearch.yml -f docker-compose.vps.yml)
 docker compose "${COMPOSE[@]}" ps
 docker compose "${COMPOSE[@]}" logs -f api
-docker compose "${COMPOSE[@]}" logs -f searxng scraper-pagesift
+docker compose "${COMPOSE[@]}" logs -f rustxng scraper-pagesift
 docker stats --no-stream
 ```
 
@@ -721,7 +721,7 @@ For scraper isolation, SSRF verification, and search benchmarks, continue with
 | `CREDS_IV` | exactly 32 hex chars | AES IV |
 | `MEILI_MASTER_KEY` | 16+ chars | Must match what Meilisearch runs with |
 | `POSTGRES_PASSWORD` | strong | pgvector database |
-| `SEARXNG_SECRET` | strong | SearXNG server secret |
+| `SEARXNG_SECRET` | strong | RustXNG server secret |
 | `SCRAPER_API_KEY` | strong | Enforced by the scraper |
 | `FIRECRAWL_API_KEY` | same as above | Sent by the app |
 | `OPENCODE_API_KEY` | provider key | Chat and document AI edits |
@@ -750,7 +750,7 @@ unreadable; rotate only with a planned reset.
   - `documents.versionHistoryCap` — snapshots kept per document (default 50).
   - `documents.aiEditMaxChars` / `aiEditMaxPerHour` — inline AI edit bounds.
 - `.env` — secrets, domains, RAG and web-search wiring, file-tool limits.
-- `searxng/settings.yml` — engines used by SearXNG.
+- `rustxng/settings.toml` - RustXNG profile overrides (branding, safety, JSON).
 - `pagesift/pagesift.toml` — scraper configuration.
 
 Changing `LibreChat-main/librechat.yaml` is picked up by the running app on its
@@ -782,7 +782,7 @@ docker compose \
 
 ### Licensing
 
-SearXNG, PageSift, CRW, Firecrawl, and LightPanda are AGPL-3.0; Obscura is
+RustXNG, PageSift, CRW, Firecrawl, and LightPanda are AGPL-3.0; Obscura is
 Apache-2.0. This deployment keeps those images unmodified and unreachable from
 the internet (no published ports). If you modify an AGPL service and expose it
 to third parties over a network, AGPL §13 requires offering the corresponding
@@ -819,5 +819,5 @@ docker compose -f docker-compose.yml -f docker-compose.websearch.yml down -v
 | `GET /api/documents` | Document list (401 anonymous) |
 | `GET /api/superadmin/access` | Portal capability probe |
 | `rag_api:8000/health` | RAG service health (internal) |
-| `searxng:8080/healthz` | Search health (internal) |
+| `rustxng:29483/healthz` | Search health (internal) |
 | `scraper:3002/healthz` | Scraper health (internal) |

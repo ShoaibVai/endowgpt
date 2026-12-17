@@ -26,7 +26,7 @@ x-logging: &default-logging
     max-file: "3"
 
 services:
-  # LibreChat must reach searxng:8080 and scraper:3002. It keeps the default
+  # LibreChat must reach rustxng:29483 and scraper:3002. It keeps the default
   # network for MongoDB, Meilisearch, RAG API and pgvector.
   api:
     networks:
@@ -35,36 +35,40 @@ services:
     environment:
       # The core compose only passes a fixed environment list; web search
       # needs these to resolve the ${VAR} references in librechat.yaml.
-      SEARXNG_INSTANCE_URL: ${SEARXNG_INSTANCE_URL:-http://searxng:8080}
+      SEARXNG_INSTANCE_URL: ${SEARXNG_INSTANCE_URL:-http://rustxng:29483}
       FIRECRAWL_API_URL: ${FIRECRAWL_API_URL:-http://scraper:3002}
       FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:?FIRECRAWL_API_KEY must be set in .env}
       FIRECRAWL_VERSION: ${FIRECRAWL_VERSION:-v1}
 
-  # ---------------------------------------------------------------- SearXNG
-  searxng:
-    image: searxng/searxng:2026.11.11-248b8ffc0
-    container_name: endowgpt-searxng
+  # ---------------------------------------------------------------- RustXNG
+  # SearXNG-compatible metasearch engine written in Rust. LibreChat's
+  # "searxng" search provider calls /search?format=json unchanged.
+  rustxng:
+    image: ghcr.io/sahenjp/rustxng:0.41.0
+    container_name: endowgpt-rustxng
     restart: unless-stopped
     environment:
       SEARXNG_SECRET: ${SEARXNG_SECRET:?SEARXNG_SECRET must be set in .env}
-      SEARXNG_BASE_URL: http://searxng:8080/
-      SEARXNG_LIMITER: "false"
-      SEARXNG_IMAGE_PROXY: "false"
+      SEARXNG_BASE_URL: http://rustxng:29483/
     volumes:
-      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+      - ./rustxng/settings.toml:/app/settings.toml:ro
     networks:
       - websearch
-    mem_limit: ${SEARXNG_MEM_LIMIT:-512m}
-    cpus: ${SEARXNG_CPUS:-0.5}
+    mem_limit: ${RUSTXNG_MEM_LIMIT:-512m}
+    cpus: ${RUSTXNG_CPUS:-0.5}
     pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz || exit 1"]
+      # Debian slim image: no curl/wget, so probe the listener with bash.
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/29483' 2>/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 20s
+      start_period: 15s
     logging: *default-logging
 
   # ------------------------------------------------------- PageSift scraper
@@ -199,7 +203,7 @@ services:
     logging: *default-logging
 
 networks:
-  # Shared only by api, searxng and the active scraper. No data service joins it.
+  # Shared only by api, rustxng and the active scraper. No data service joins it.
   websearch:
     name: endowgpt_websearch
   # Scraper <-> sidecar control plane. internal: no route off the host.

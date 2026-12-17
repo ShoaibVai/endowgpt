@@ -7,7 +7,7 @@
 # For the VPS run mode (loopback-only API behind Caddy):
 #   VPS=1 ./scripts/healthcheck.sh
 #
-# Checks: SearXNG, the active scraper (PageSift or CRW), the optional
+# Checks: RustXNG, the active scraper (PageSift or CRW), the optional
 # LightPanda sidecar, LibreChat, and that no web-search service is published
 # on a public interface. Exit 0 only when every required check passes.
 
@@ -50,10 +50,10 @@ else
   fail "librechat container" "service 'api' is not running"
 fi
 
-if has_service searxng; then
-  pass "searxng container" "running"
+if has_service rustxng; then
+  pass "rustxng container" "running"
 else
-  fail "searxng container" "service 'searxng' is not running"
+  fail "rustxng container" "service 'rustxng' is not running"
 fi
 
 scraper_service=""
@@ -78,8 +78,8 @@ http_ok() {
   fi
 }
 
-http_ok "searxng /healthz" \
-  "fetch('http://searxng:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+http_ok "rustxng /healthz" \
+  "fetch('http://rustxng:29483/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 if [[ -n "$scraper_service" ]]; then
   http_ok "scraper health" \
@@ -140,7 +140,7 @@ check_not_public() {
   fi
 }
 
-for container in endowgpt-searxng endowgpt-scraper endowgpt-scraper-crw endowgpt-lightpanda endowgpt-obscura; do
+for container in endowgpt-rustxng endowgpt-scraper endowgpt-scraper-crw endowgpt-lightpanda endowgpt-obscura; do
   check_not_public "$container"
 done
 

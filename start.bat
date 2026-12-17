@@ -2,7 +2,7 @@
 setlocal
 rem endowGPT launcher: docker compose up -d, then wait for /health.
 rem Optional: start.bat --build   (rebuild the api/rag images first)
-rem The websearch overlay supplies SearXNG, the scraper, and the API's search
+rem The websearch overlay supplies RustXNG, the scraper, and the API's search
 rem environment; without it web search stays disabled.
 cd /d "%~dp0"
 set "COMPOSE=docker compose -f docker-compose.yml -f docker-compose.websearch.yml"

@@ -3,7 +3,7 @@
  * endowGPT web-search benchmark.
  *
  * Measures, with real numbers from this machine:
- *   - SearXNG search latency (20 queries)
+ *   - RustXNG search latency (20 queries)
  *   - scraper latency and success (20 URLs across 8 categories)
  *   - LibreChat time-to-first-answer-token end to end (optional, 3 samples)
  *
@@ -17,14 +17,15 @@
  * VPS (no published web-search ports), run on the websearch network:
  *   docker run --rm --network endowgpt_websearch \
  *     -v "$PWD/scripts:/scripts:ro" -v "$PWD:/work" -w /work \
- *     -e SEARXNG_URL=http://searxng:8080 \
+ *     -e RUSTXNG_URL=http://rustxng:29483 \
  *     -e SCRAPER_URL=http://scraper:3002 \
  *     -e SCRAPER_KEY="$SCRAPER_API_KEY" \
  *     node:22-alpine node /scripts/bench-websearch.js --assert
  *
  * Environment:
- *   SEARXNG_URL, SCRAPER_URL, SCRAPER_KEY (or FIRECRAWL_API_KEY /
- *   SCRAPER_API_KEY from .env), SEARXNG_ENGINES, BENCH_OUT.
+ *   RUSTXNG_URL (or SEARXNG_URL), SCRAPER_URL, SCRAPER_KEY (or
+ *   FIRECRAWL_API_KEY / SCRAPER_API_KEY from .env), RUSTXNG_ENGINES (or
+ *   SEARXNG_ENGINES), BENCH_OUT.
  *   LIBRECHAT_BASE_URL, LIBRECHAT_EMAIL, LIBRECHAT_PASSWORD or
  *   LIBRECHAT_TOKEN, LIBRECHAT_MODEL, TTFT_SAMPLES.
  */
@@ -59,15 +60,20 @@ const dotenv = readDotenv();
 const env = (name, fallback = '') => process.env[name] ?? dotenv[name] ?? fallback;
 const stripSlash = (value) => value.replace(/\/+$/, '');
 
-const SEARXNG_URL = stripSlash(env('SEARXNG_URL', 'http://127.0.0.1:8080'));
+const RUSTXNG_URL = stripSlash(
+  env('RUSTXNG_URL', env('SEARXNG_URL', 'http://127.0.0.1:8080')),
+);
 const SCRAPER_URL = stripSlash(env('SCRAPER_URL', 'http://127.0.0.1:3002'));
 const SCRAPER_KEY = env(
   'SCRAPER_KEY',
   env('FIRECRAWL_API_KEY', env('SCRAPER_API_KEY')),
 );
-const SEARXNG_ENGINES = env(
-  'SEARXNG_ENGINES',
-  'google,brave,duckduckgo,yandex,wikipedia',
+const RUSTXNG_ENGINES = env(
+  'RUSTXNG_ENGINES',
+  env(
+    'SEARXNG_ENGINES',
+    'wikipedia,wikipedia entities,wikipedia any words,wikidata,mdn,wiby,hackernews,github,stack overflow',
+  ),
 );
 const BENCH_OUT = env('BENCH_OUT', 'bench-results.json');
 
@@ -87,7 +93,7 @@ const QUERIES = [
   'best self-hosted search engine',
   'Rust web scraper benchmark',
   'LibreChat web search configuration',
-  'SearXNG Docker setup',
+  'RustXNG Docker setup',
   'PostgreSQL 18 release notes',
   'Cloudflare Workers AI pricing',
   'DeepSeek model release',
@@ -182,12 +188,12 @@ async function timedFetch(url, options, timeoutMs) {
 }
 
 async function runSearch(query) {
-  const url = new URL(`${SEARXNG_URL}/search`);
+  const url = new URL(`${RUSTXNG_URL}/search`);
   url.searchParams.set('q', query);
   url.searchParams.set('format', 'json');
   url.searchParams.set('categories', 'general');
   url.searchParams.set('safesearch', '1');
-  url.searchParams.set('engines', SEARXNG_ENGINES);
+  url.searchParams.set('engines', RUSTXNG_ENGINES);
   try {
     const { response, ms } = await timedFetch(url, {}, 15000);
     const body = await response.json();
@@ -402,7 +408,7 @@ function printStats(label, value) {
 
 async function main() {
   console.log('endowGPT web-search benchmark');
-  console.log(`  SearXNG: ${SEARXNG_URL} (engines=${SEARXNG_ENGINES})`);
+  console.log(`  RustXNG: ${RUSTXNG_URL} (engines=${RUSTXNG_ENGINES})`);
   console.log(`  Scraper: ${SCRAPER_URL}`);
   console.log(`  LibreChat: ${LIBRECHAT_BASE_URL}`);
   console.log('');
@@ -496,9 +502,9 @@ async function main() {
   const report = {
     generatedAt: new Date().toISOString(),
     config: {
-      searxngUrl: SEARXNG_URL,
+      rustxngUrl: RUSTXNG_URL,
       scraperUrl: SCRAPER_URL,
-      searxngEngines: SEARXNG_ENGINES,
+      rustxngEngines: RUSTXNG_ENGINES,
       librechatUrl: LIBRECHAT_BASE_URL,
       librechatModel: LIBRECHAT_MODEL,
       ttftSamples: TTFT_SAMPLES,
@@ -528,7 +534,7 @@ async function main() {
     const searchP50 = report.search.stats.p50;
     const nonJsP50 = report.scrape.nonJs.p50;
     if (searchP50 == null || searchP50 >= 1500) {
-      failures.push(`SearXNG p50 ${searchP50}ms is not under 1500ms`);
+      failures.push(`RustXNG p50 ${searchP50}ms is not under 1500ms`);
     }
     if (nonJsP50 == null || nonJsP50 >= 2000) {
       failures.push(`scrape non-JS p50 ${nonJsP50}ms is not under 2000ms`);

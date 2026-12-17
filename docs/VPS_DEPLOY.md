@@ -11,28 +11,34 @@ override on top.
 |---|---|---|---|
 | `api` (endowGPT/LibreChat) | local build | `default` + `websearch` | `127.0.0.1:3080` (VPS override) |
 | `mongodb`, `meilisearch`, `rag_api`, `vectordb`, `ollama` | base stack | `default` | none |
-| `searxng` | `searxng/searxng:2026.11.11-248b8ffc0` | `websearch` | none |
+| `rustxng` | `ghcr.io/sahenjp/rustxng:0.41.0` | `websearch` | none |
 | `scraper-pagesift` (default) | `ghcr.io/yolow92/pagesift:1.2.6` | `websearch` + `render` | none |
 | `scraper-crw` (profile `crw`) | `ghcr.io/fastcrw/crw:0.43.2` | `websearch` + `render` | none |
 | `lightpanda` (profile `js-render`) | `lightpanda/browser:1.0.3` | `render` + `egress` | none |
 
 Only Caddy publishes 80/443. LibreChat publishes on loopback so Caddy can
-reach it. SearXNG, the scraper and the sidecar publish nothing.
+reach it. RustXNG, the scraper and the sidecar publish nothing.
 
-`websearch` is shared only by LibreChat, SearXNG and the active scraper.
+`websearch` is shared only by LibreChat, RustXNG and the active scraper.
 `render` is internal and shared only by the scraper and the sidecar. `egress`
 is the sidecar's internet path. No data service joins any of them.
 
 ### Search engines
 
-`searxng/settings.yml` keeps five general engines: `google`, `brave`,
-`duckduckgo`, `yandex`, `wikipedia`, and `librechat.yaml` requests the same
-list. Google and Brave frequently answer a self-hosted IP with 403/429;
-DuckDuckGo can serve CAPTCHAs after a handful of rapid queries. Yandex carried
-the 20-query benchmark from our test IP. If a production IP loses one engine,
-SearXNG merges the others rather than failing the whole search. Watch
-`docker logs endowgpt-searxng` for `Suspended`/`CAPTCHA` and adjust the list
-only after measuring from the VPS.
+RustXNG is a SearXNG-compatible metasearch engine written in Rust: the
+`/search?format=json` API LibreChat's `searxng` provider calls is unchanged.
+`rustxng/settings.toml` layers branding and safety defaults over RustXNG's
+built-in `standard` profile (keyless providers reviewed for automated use).
+The enabled general/tech engines are `wikipedia` (and its entity/any-words
+helpers), `wikidata`, `mdn`, `wiby`, `hackernews`, `github`, and
+`stack overflow`; `librechat.yaml` requests the same names. `mwmbl` stays
+enabled in the profile but is left out of the request list because it
+repeatedly timed out (~1-2 s added) during local testing. Engine names
+must match `rustxng/settings.toml` / the standard profile (spaces allowed);
+unknown names are ignored by RustXNG's SearXNG-compatible fallback. If an
+engine is rate-limited or down, RustXNG merges the others rather than failing
+the whole search. Watch `docker logs endowgpt-rustxng` for `Suspended` /
+`Timeout` and change the list only after measuring from the VPS.
 
 ## 2. Host hardening
 
@@ -156,7 +162,7 @@ Edit `.env`:
 - Generate one scraper key and use it for BOTH `SCRAPER_API_KEY` and
   `FIRECRAWL_API_KEY`:
   `openssl rand -hex 24`
-- Keep `SEARXNG_INSTANCE_URL=http://searxng:8080`,
+- Keep `SEARXNG_INSTANCE_URL=http://rustxng:29483`,
   `FIRECRAWL_API_URL=http://scraper:3002`, `FIRECRAWL_VERSION=v1`.
 - Keep `COMPOSE_PROFILES=pagesift` for the default scraper.
 
@@ -190,7 +196,7 @@ docker compose \
 VPS=1 ./scripts/healthcheck.sh
 ```
 
-The healthcheck prints PASS/FAIL for SearXNG, the active scraper, the optional
+The healthcheck prints PASS/FAIL for RustXNG, the active scraper, the optional
 sidecar, LibreChat, and public-port exposure.
 
 ## 4. TLS reverse proxy (Caddy)
@@ -268,7 +274,7 @@ Defaults in `.env.example`:
 
 | Service | `mem_limit` | `cpus` |
 |---|---:|---:|
-| SearXNG | 512m | 0.5 |
+| RustXNG | 512m | 0.5 |
 | PageSift / CRW | 768m | 1.0 |
 | LightPanda sidecar | 256m | 0.5 |
 
@@ -329,7 +335,7 @@ VPS (no published web-search ports), from the repo root:
 set -a; . ./.env; set +a
 docker run --rm --network endowgpt_websearch \
   -v "$PWD/scripts:/scripts:ro" -v "$PWD:/work" -w /work \
-  -e SEARXNG_URL=http://searxng:8080 \
+  -e RUSTXNG_URL=http://rustxng:29483 \
   -e SCRAPER_URL=http://scraper:3002 \
   -e SCRAPER_KEY="$SCRAPER_API_KEY" \
   -e LIBRECHAT_BASE_URL=http://api:3080 \
@@ -338,7 +344,7 @@ docker run --rm --network endowgpt_websearch \
   node:22-alpine node /scripts/bench-websearch.js --assert
 ```
 
-Targets enforced by `--assert`: SearXNG p50 < 1500 ms and non-JS scrape p50
+Targets enforced by `--assert`: RustXNG p50 < 1500 ms and non-JS scrape p50
 < 2000 ms. JS-heavy pages are reported separately; they are expected to be
 slower and may fail on scraper engines that cannot execute the page's scripts.
 
@@ -366,9 +372,9 @@ cd /opt/endowgpt
 
 # Stop and remove web-search containers.
 docker compose -f docker-compose.yml -f docker-compose.websearch.yml \
-  -f docker-compose.vps.yml stop searxng scraper-pagesift scraper-crw lightpanda || true
+  -f docker-compose.vps.yml stop rustxng scraper-pagesift scraper-crw lightpanda || true
 docker compose -f docker-compose.yml -f docker-compose.websearch.yml \
-  -f docker-compose.vps.yml rm -f searxng scraper-pagesift scraper-crw lightpanda || true
+  -f docker-compose.vps.yml rm -f rustxng scraper-pagesift scraper-crw lightpanda || true
 
 # Remove the dedicated networks and the PageSift volume.
 docker network rm endowgpt_websearch endowgpt_websearch_render \
@@ -380,9 +386,9 @@ Then:
 
 1. Remove the `webSearch:` block from `LibreChat-main/librechat.yaml` and the
    `interface.webSearch: true` line if you added it only for this feature.
-2. Remove `COMPOSE_PROFILES=pagesift` and the `SEARXNG_*` / `FIRECRAWL_*`
-   variables from `.env` (or leave them; they are ignored when the override is
-   not loaded).
+2. Remove `COMPOSE_PROFILES=pagesift` and the `SEARXNG_*`, `RUSTXNG_*` /
+   `FIRECRAWL_*` variables from `.env` (or leave them; they are ignored when the
+   override is not loaded).
 3. Restart LibreChat without the web-search override:
 
 ```bash
@@ -408,8 +414,8 @@ There is no `firecrawl-fallback` profile in `docker-compose.websearch.yml`.
 
 ## 12. Licensing
 
-SearXNG, PageSift, CRW, Firecrawl and LightPanda are AGPL-3.0. Obscura is
-Apache-2.0. This deployment keeps the images unmodified and internal. If you
-modify an AGPL service and expose it to third parties over a network, AGPL §13
-requires offering the corresponding source. No such exposure exists here:
-SearXNG, the scraper and the sidecar have no published ports.
+SearXNG is AGPL-3.0 and RustXNG is AGPL-3.0; PageSift, CRW, Firecrawl and
+LightPanda are AGPL-3.0. Obscura is Apache-2.0. This deployment keeps the images unmodified
+and internal. If you modify an AGPL service and expose it to third parties over
+a network, AGPL requires offering the corresponding source. No such exposure
+exists here: RustXNG, the scraper and the sidecar have no published ports.

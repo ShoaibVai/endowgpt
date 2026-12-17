@@ -1,0 +1,25 @@
+# RustXNG settings for endowGPT.
+#
+# Mounted read-only at /app/settings.toml (SEARXNG_SETTINGS_PATH). RustXNG
+# layers this file over its built-in "standard" profile: keyless providers
+# that are reviewed for automated use. The server secret comes from the
+# SEARXNG_SECRET environment variable, so it is deliberately absent here.
+#
+# Keep this file small: RustXNG ships defaults for everything else. Only
+# values that differ from the selected profile belong here.
+#
+# RustXNG keeps the SearXNG HTTP API: /search?format=json returns the same
+# JSON shape LibreChat's "searxng" searchProvider parses.
+
+[general]
+instance_name = "endowGPT Search"
+
+[server]
+limiter = false          # private Docker network only; no Valkey needed
+image_proxy = false
+
+[search]
+safe_search = 1          # moderate, matches LibreChat safeSearch
+autocomplete = ""        # no third-party autocomplete calls
+default_lang = "en"
+formats = ["html", "json"]   # json is required by LibreChat

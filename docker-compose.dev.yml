@@ -8,9 +8,9 @@
 name: endowgpt
 
 services:
-  searxng:
+  rustxng:
     ports:
-      - "127.0.0.1:${SEARXNG_HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${RUSTXNG_HOST_PORT:-8080}:29483"
 
   scraper-pagesift:
     profiles: ["pagesift"]

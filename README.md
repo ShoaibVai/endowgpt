@@ -104,8 +104,8 @@ download. The model is instructed never to answer a file request with HTML, a
 website, or a download-link page.
 
 For live/current questions the model has `web_search` available in every chat and
-is instructed to cite what it finds. Search uses the configured SearXNG instance
-plus the scraper; no extra toggle is needed.
+is instructed to cite what it finds. Search uses the configured RustXNG instance
+(SearXNG-compatible) plus the scraper; no extra toggle is needed.
 
 An `html` code fence in a reply gets a Preview/Code control. Preview renders the
 snippet in a sandboxed iframe so a generated page can be inspected without leaving

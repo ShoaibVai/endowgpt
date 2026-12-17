@@ -4,7 +4,7 @@ rem endowGPT: stop the stack. Data (Mongo, Meili, pgvector, Ollama, uploads)
 rem is kept in named volumes.
 rem Optional: stop.bat --wipe   (also delete all data volumes - destructive)
 cd /d "%~dp0"
-rem Keep the websearch overlay so SearXNG and the scraper stop with the app.
+rem Keep the websearch overlay so RustXNG and the scraper stop with the app.
 set "COMPOSE=docker compose -f docker-compose.yml -f docker-compose.websearch.yml"
 
 docker info >nul 2>&1

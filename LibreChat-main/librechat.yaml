@@ -100,7 +100,8 @@ modelSpecs:
       webSearch: true
 
 # -----------------------------------------------------------------------------
-# Web search: SearXNG for discovery, a Firecrawl-compatible scraper for page
+# Web search: RustXNG for discovery (SearXNG-compatible API, so LibreChat's
+# "searxng" provider is unchanged), a Firecrawl-compatible scraper for page
 # content, no reranker. Both endpoints are private Docker hostnames, hence the
 # exact host:port entries in allowedAddresses (LibreChat's SSRF guard blocks
 # private destinations unless exempted).
@@ -112,7 +113,9 @@ webSearch:
   searchProvider: "searxng"
   searxngInstanceUrl: "${SEARXNG_INSTANCE_URL}"
   searxngSearchOptions:
-    engines: "google,brave,duckduckgo,yandex,wikipedia"
+    # RustXNG standard-profile engines enabled by default. The list must name
+    # engines that exist in RustXNG; names with spaces are allowed.
+    engines: "wikipedia,wikipedia entities,wikipedia any words,wikidata,mdn,wiby,hackernews,github,stack overflow"
     language: "all"
     timeout: 10000
   scraperProvider: "firecrawl"
@@ -127,7 +130,7 @@ webSearch:
   scraperTimeout: 7500
   safeSearch: 1
   allowedAddresses:
-    - "searxng:8080"
+    - "rustxng:29483"
     - "scraper:3002"
 
 # -----------------------------------------------------------------------------
